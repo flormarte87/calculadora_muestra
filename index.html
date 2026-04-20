@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de Sample Size — A/B Testing</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f4f0; color: #1a1a18; min-height: 100vh; padding: 2rem 1rem; }
+  .container { max-width: 720px; margin: 0 auto; }
+  header { margin-bottom: 2rem; }
+  header h1 { font-size: 22px; font-weight: 500; color: #1a1a18; margin-bottom: 4px; }
+  header p { font-size: 14px; color: #5f5e5a; line-height: 1.6; }
+  .card { background: #ffffff; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 12px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; }
+  .section-label { font-size: 11px; font-weight: 500; color: #888780; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 1rem; }
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 0.9rem; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-label { font-size: 13px; color: #5f5e5a; width: 200px; flex-shrink: 0; }
+  .slider-row input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 4px; background: #d3d1c7; border-radius: 2px; outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #1a1a18; cursor: pointer; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0,0,0,0.2); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #1a1a18; cursor: pointer; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0,0,0,0.2); }
+  .slider-val { font-size: 13px; font-weight: 500; color: #1a1a18; width: 56px; text-align: right; flex-shrink: 0; }
+  .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 1rem; }
+  .metric { background: #f5f4f0; border-radius: 8px; padding: 14px 16px; }
+  .metric-label { font-size: 12px; color: #888780; margin-bottom: 4px; line-height: 1.4; }
+  .metric-value { font-size: 26px; font-weight: 500; color: #1a1a18; line-height: 1.2; }
+  .metric-sub { font-size: 12px; color: #888780; margin-top: 3px; }
+  .result-row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-bottom: 0.5px solid rgba(0,0,0,0.08); font-size: 13px; }
+  .result-row:last-child { border-bottom: none; }
+  .result-row span:first-child { color: #5f5e5a; }
+  .result-row span:last-child { font-weight: 500; color: #1a1a18; }
+  .warning-box { background: #faeeda; border-left: 2px solid #ba7517; padding: 10px 14px; font-size: 13px; color: #633806; border-radius: 0 6px 6px 0; margin-top: 1rem; line-height: 1.5; }
+  .divider { border: none; border-top: 0.5px solid rgba(0,0,0,0.08); margin: 1.25rem 0; }
+  footer { text-align: center; font-size: 12px; color: #b4b2a9; margin-top: 2rem; }
+  @media (max-width: 500px) { .metric-grid { grid-template-columns: 1fr; } .slider-label { width: 140px; font-size: 12px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Calculadora de sample size — A/B testing</h1>
+    <p>Calculá cuántos usuarios y cuántos días necesitás para correr un experimento con significancia estadística.</p>
+  </header>
+  <div class="card">
+    <div class="section-label">Parámetros del experimento</div>
+    <div class="slider-row"><span class="slider-label">CR baseline (%)</span><input type="range" min="1" max="80" step="0.1" value="30.4" id="cr"><span class="slider-val" id="cr-out">30.4%</span></div>
+    <div class="slider-row"><span class="slider-label">MDE relativo (%)</span><input type="range" min="1" max="30" step="1" value="5" id="mde"><span class="slider-val" id="mde-out">5%</span></div>
+    <div class="slider-row"><span class="slider-label">Sesiones diarias en PDP</span><input type="range" min="500" max="100000" step="100" value="20800" id="sessions"><span class="slider-val" id="sessions-out">20.800</span></div>
+    <div class="slider-row"><span class="slider-label">% tráfico elegible</span><input type="range" min="5" max="100" step="1" value="100" id="eligible"><span class="slider-val" id="eligible-out">100%</span></div>
+  </div>
+  <div class="card">
+    <div class="section-label">Parámetros estadísticos</div>
+    <div class="slider-row"><span class="slider-label">Confianza — 1−α (%)</span><input type="range" min="80" max="99" step="1" value="95" id="conf"><span class="slider-val" id="conf-out">95%</span></div>
+    <div class="slider-row"><span class="slider-label">Power — 1−β (%)</span><input type="range" min="70" max="95" step="1" value="80" id="power"><span class="slider-val" id="power-out">80%</span></div>
+  </div>
+  <div class="card">
+    <div class="section-label">Resultados</div>
+    <div class="metric-grid">
+      <div class="metric"><div class="metric-label">Usuarios por variante</div><div class="metric-value" id="r-n">—</div><div class="metric-sub">control + tratamiento</div></div>
+      <div class="metric"><div class="metric-label">Duración estimada</div><div class="metric-value" id="r-days">—</div><div class="metric-sub">días corriendo el test</div></div>
+      <div class="metric"><div class="metric-label">CR mínimo detectable</div><div class="metric-value" id="r-cr-b">—</div><div class="metric-sub" id="r-cr-base">vs baseline</div></div>
+      <div class="metric"><div class="metric-label">Sesiones elegibles/día</div><div class="metric-value" id="r-elig">—</div><div class="metric-sub">50% a cada variante</div></div>
+    </div>
+    <hr class="divider">
+    <div class="result-row"><span>Total usuarios necesarios (ambas variantes)</span><span id="r-total">—</span></div>
+    <div class="result-row"><span>Sesiones totales necesarias</span><span id="r-sessions-needed">—</span></div>
+    <div class="result-row"><span>Split recomendado</span><span>50% control / 50% variante</span></div>
+    <div id="warning-box" class="warning-box" style="display:none;"></div>
+  </div>
+  <footer>Fórmula: two-proportion z-test (two-tailed) · α y β configurables · Evan Miller method</footer>
+</div>
+<script>
+function normInv(p) {
+  var a=[2.515517,0.802853,0.010328],b=[1.432788,0.189269,0.001308];
+  var t=p<0.5?Math.sqrt(-2*Math.log(p)):Math.sqrt(-2*Math.log(1-p));
+  var num=a[0]+a[1]*t+a[2]*t*t,den=1+b[0]*t+b[1]*t*t+b[2]*t*t*t;
+  return p<0.5?-(t-num/den):(t-num/den);
+}
+function fmt(n){return Math.round(n).toLocaleString('es-AR');}
+function calc(){
+  var cr=parseFloat(document.getElementById('cr').value)/100;
+  var mde=parseFloat(document.getElementById('mde').value)/100;
+  var daily=parseFloat(document.getElementById('sessions').value);
+  var elig=parseFloat(document.getElementById('eligible').value)/100;
+  var conf=parseFloat(document.getElementById('conf').value)/100;
+  var pwr=parseFloat(document.getElementById('power').value)/100;
+  document.getElementById('cr-out').textContent=(cr*100).toFixed(1)+'%';
+  document.getElementById('mde-out').textContent=(mde*100).toFixed(0)+'%';
+  document.getElementById('sessions-out').textContent=fmt(daily);
+  document.getElementById('eligible-out').textContent=(elig*100).toFixed(0)+'%';
+  document.getElementById('conf-out').textContent=(conf*100).toFixed(0)+'%';
+  document.getElementById('power-out').textContent=(pwr*100).toFixed(0)+'%';
+  var alpha=1-conf,za=normInv(1-alpha/2),zb=normInv(pwr),p1=cr,p2=cr*(1+mde);
+  var n=Math.ceil(Math.pow(za*Math.sqrt(2*p1*(1-p1))+zb*Math.sqrt(p1*(1-p1)+p2*(1-p2)),2)/Math.pow(p2-p1,2));
+  var eligPerDay=Math.round(daily*elig),perVariant=Math.round(eligPerDay/2),days=Math.ceil(n/perVariant);
+  var totalUsers=n*2,totalSess=Math.ceil(totalUsers/elig);
+  document.getElementById('r-cr-b').textContent=(p2*100).toFixed(1)+'%';
+  document.getElementById('r-cr-base').textContent='vs baseline '+(p1*100).toFixed(1)+'%';
+  document.getElementById('r-n').textContent=fmt(n);
+  document.getElementById('r-elig').textContent=fmt(eligPerDay)+'/día';
+  document.getElementById('r-days').textContent=days+' días';
+  document.getElementById('r-total').textContent=fmt(totalUsers)+' usuarios';
+  document.getElementById('r-sessions-needed').textContent=fmt(totalSess)+' sesiones';
+  var wb=document.getElementById('warning-box');
+  if(days>30){wb.style.display='block';wb.textContent='El test requiere más de 30 días. Considerá aumentar el MDE o reducir el umbral de confianza.';}
+  else if(days<7){wb.style.display='block';wb.textContent='Menos de 7 días puede no capturar variaciones semanales. Corré el test al menos una semana completa.';}
+  else{wb.style.display='none';}
+}
+['cr','mde','sessions','eligible','conf','power'].forEach(function(id){document.getElementById(id).addEventListener('input',calc);});
+calc();
+</script>
+</body>
+</html>
